@@ -1,0 +1,46 @@
+stages:
+  benchmark:
+    cmd: python -m btc_forecast run --no-lstm --out results --docs docs
+    deps:
+      - btc_forecast
+      - data/btc_usd_daily.csv
+      - configs/default.yaml
+    params:
+      - seeds
+      - epochs
+      - units
+      - lookback
+      - n_folds
+      - initial_train_frac
+    outs:
+      - results/btc.json
+      - results/btc.md
+
+  backtest:
+    cmd: python -m btc_forecast backtest --no-lstm --out reports
+    deps:
+      - btc_forecast
+      - data/btc_usd_daily.csv
+      - configs/default.yaml
+    params:
+      - cost_bps
+      - slippage_bps
+      - threshold
+      - long_only
+      - lookback
+    outs:
+      - reports/backtest.json
+      - docs/equity_curve.png
+
+  monitor:
+    cmd: python -m btc_forecast monitor --out reports/monitor_latest.json
+    deps:
+      - btc_forecast
+      - data/btc_usd_daily.csv
+      - configs/default.yaml
+    params:
+      - lookback
+      - psi_warn
+      - psi_alert
+    outs:
+      - reports/monitor_latest.json
