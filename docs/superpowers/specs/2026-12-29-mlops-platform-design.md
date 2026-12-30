@@ -150,7 +150,30 @@ docs/
   service is ready out of the box; the promotion gate only replaces it with a model that beats it statistically.
 - **Promotion gate**: `promote` requires (a) candidate pooled RMSE ratio vs naive <= `max_rmse_ratio` (0.98) and
   (b) DM p-value < 0.05 with negative statistic (candidate better). Given current data the gate rejects the LSTM
-  with an explicit reason, which is recorded in the registry history and in the MLflow run tags.
+  with an explicit reason, which is recorded in the registry history and in the MLflow run tags. Every non-naive
+  model class is gate-eligible; the candidate for the gate is one pre-declared representative run (LSTM: seed 0
+  from config; deterministic models are their single run). Best-of-seeds selection is forbidden (it is test-set
+  selection). Seed variability (mean/std over configured seeds) is recorded in the manifest, but the gate reads
+  the declared candidate's pooled metrics. If several candidates pass, the lowest pooled RMSE wins.
+- **Served artifact = full-history refit**: `train`/`retrain` first scores a candidate with the walk-forward
+  protocol (gate metrics), then refits the same model class/config/seed on the entire series and serializes that
+  refit as the serving artifact. The manifest separates `evaluation` (walk-forward OOF metrics, what the gate
+  reads) from `training` (full-history refit: rows, date range, data sha256) so the numbers are never
+  misattributed.
+- **Artifact persistence**: `artifacts/`, `reports/`, `logs/`, `mlflow.db` and `mlruns/` are gitignored; no model
+  binaries are committed to the PR. Compose mounts a named `artifacts` volume into `api` and `scheduler`, and the
+  API polls the registry file mtime (`registry.reload_seconds`, default 5) and swaps the champion without a
+  restart. The retrain workflow uploads reports/artifacts as workflow artifacts instead of committing them.
+- **Serving backend availability**: an LSTM manifest records `requires: ["tensorflow"]`. `/model/info` exposes
+  it; when the champion needs a backend that cannot be imported in the running image, `/ready` returns 503 with
+  `reason: backend_unavailable` (never a silent wrong answer). Ops rebuild the api image with
+  `--build-arg WITH_TF=1` once an LSTM champion is actually promoted; today none passes the gate.
+- **Retrain data source**: config `data.source` is `snapshot` (default; deterministic, offline) or `download`
+  (yfinance, records the new data sha256 and date range in the manifest). `retrain-loop` and `retrain.yml` honor
+  the config; the runbook states that snapshot retrains reproduce identical results and are promotion no-ops.
+- **Backtest default**: `backtest` evaluates the benchmark's walk-forward out-of-sample predictions for all
+  models (`--model` filter), not the flat naive champion. It writes per-model risk/turnover metrics JSON and an
+  equity-curve figure, with the champion (if any artifact exists) flagged.
 - **Backtest accounting**: position at close t from the forecast for t -> t+1; `pnl_t = pos_t * r_{t+1} -
   |pos_t - pos_{t-1}| * (cost_bps + slippage_bps) / 1e4`; one-day lag guaranteed (no lookahead). Position is
   sign(predicted return) when |pred| > threshold, else flat; long/short or long-only per config.
