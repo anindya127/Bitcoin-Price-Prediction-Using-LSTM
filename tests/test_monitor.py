@@ -2,6 +2,7 @@ import json
 import math
 
 import numpy as np
+import pytest
 
 from btc_forecast import monitor
 
@@ -46,3 +47,15 @@ def test_report_schema_and_writer(tmp_path):
     p = monitor.write_report(rep, tmp_path)
     assert p.exists() and p.name.startswith("monitor_") and p.suffix == ".json"
     assert json.loads(p.read_text())["drift_level"] == rep["drift_level"]
+
+
+def test_performance_vs_naive_metrics():
+    actual = np.array([0.01, -0.02, 0.03])
+    pred = np.array([0.01, -0.01, 0.02])
+    out = monitor.performance_vs_naive(actual, pred)
+    err = pred - actual
+    assert out["n"] == 3
+    assert out["rmse_ret"] == pytest.approx(float(np.sqrt(np.mean(err ** 2))))
+    assert out["rmse_naive"] == pytest.approx(float(np.sqrt(np.mean(actual ** 2))))
+    assert out["rmse_ratio_vs_naive"] == pytest.approx(out["rmse_ret"] / out["rmse_naive"])
+    assert out["dir_acc"] == pytest.approx(1.0)

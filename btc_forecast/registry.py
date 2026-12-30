@@ -82,6 +82,16 @@ class Registry:
             raise RegistryCorruptError(f"invalid registry JSON at {self.path}: {exc}") from exc
         if not isinstance(data, dict) or "current" not in data or "history" not in data:
             raise RegistryCorruptError(f"invalid registry structure at {self.path}")
+        current = data["current"]
+        history = data["history"]
+        valid_current = (
+            isinstance(current, dict)
+            and isinstance(current.get("slug"), str) and bool(current["slug"])
+            and isinstance(current.get("version"), str) and bool(current["version"])
+            and isinstance(current.get("source"), str) and bool(current["source"])
+        )
+        if not valid_current or not isinstance(history, list) or not all(isinstance(h, dict) for h in history):
+            raise RegistryCorruptError(f"invalid registry structure at {self.path}")
         return data
 
     def _write(self, data: dict) -> None:

@@ -157,7 +157,15 @@ class ArtifactStore:
         path = self.path_for(slug, version) / "manifest.json"
         if not path.exists():
             raise FileNotFoundError(f"manifest not found: {path}")
-        return json.loads(path.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ArtifactCorruptedError(f"invalid manifest JSON at {path}: {exc}") from exc
+        required = ("schema_version", "slug", "version", "artifact_file", "artifact_sha256", "lookback", "requires")
+        if (not isinstance(data, dict) or any(k not in data for k in required)
+                or not isinstance(data["artifact_file"], str) or not isinstance(data["requires"], list)):
+            raise ArtifactCorruptedError(f"incomplete manifest at {path}")
+        return data
 
     def load(self, slug: str, version: str) -> Any:
         manifest = self.manifest(slug, version)

@@ -48,3 +48,19 @@ def test_retrain_loop_max_iterations(cfg, capsys, tmp_path):
                      "--max-iterations", "1"]) == 0
     reports = list((tmp_path / "r").glob("train_*.json"))
     assert len(reports) == 1
+
+
+def test_backtest_docs_override(cfg, capsys, tmp_path):
+    out_docs = tmp_path / "figs"
+    assert cli.main(["backtest", "--config", str(cfg), "--no-lstm", "--docs", str(out_docs)]) == 0
+    assert (out_docs / "equity_curve.png").exists()
+
+
+def test_monitor_with_predictions_csv(cfg, capsys, tmp_path):
+    pred_csv = tmp_path / "preds.csv"
+    rows = ["pred_ret,actual_ret"] + [f"{0.01 * ((-1) ** i)},{0.01 * ((-1) ** i)}" for i in range(40)]
+    pred_csv.write_text("\n".join(rows))
+    assert cli.main(["monitor", "--config", str(cfg), "--predictions", str(pred_csv)]) == 0
+    rep = json.loads(capsys.readouterr().out)
+    perf = rep["performance"]
+    assert perf is not None and perf["n"] == 40 and perf["rmse_ratio_vs_naive"] < 1.0

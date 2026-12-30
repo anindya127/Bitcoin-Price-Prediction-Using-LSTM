@@ -85,3 +85,4 @@ jobs:
         run: |
           if [ ! -d .dvc ]; then dvc init --no-scm; fi
           dvc stage list
+          dvc repro

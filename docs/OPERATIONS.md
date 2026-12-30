@@ -135,9 +135,12 @@ dvc repro            # runs benchmark, backtest, monitor stages
 dvc metrics show
 ```
 
-Stages are defined in `dvc.yaml` with params in `params.yaml`. The data snapshot remains committed in git so
-clones and CI work offline; for larger datasets add a shared DVC remote (`dvc remote add -d storage <url>`) and
-`dvc add` the data file.
+Stages are defined in `dvc.yaml` with params in `params.yaml`; `dvc repro` runs benchmark, backtest and monitor
+from a clean checkout (outputs land under untracked `reports/`). `params.yaml` overrides the matching keys from
+`configs/default.yaml` (env vars override both), so changing a parameter invalidates the stage and actually
+changes the output. `.dvcignore` keeps `__pycache__`/caches out of stage dependencies. The data snapshot remains
+committed in git so clones and CI work offline; for larger datasets add a shared DVC remote
+(`dvc remote add -d storage <url>`) and `dvc add` the data file.
 
 ## 10. Troubleshooting
 

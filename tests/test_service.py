@@ -103,3 +103,46 @@ def test_corrupt_registry_does_not_crash_startup(tmp_path):
         assert c.get("/health").status_code == 200
         r = c.get("/ready")
         assert r.status_code == 503 and "registry_corrupt" in r.json()["reason"]
+
+
+def test_registry_wrong_shape_is_503_not_crash(tmp_path):
+    (tmp_path / "artifacts").mkdir()
+    (tmp_path / "artifacts" / "registry.json").write_text('{"current": null, "history": []}')
+    with TestClient(_app(tmp_path)) as c:
+        assert c.get("/health").status_code == 200
+        r = c.get("/ready")
+        assert r.status_code == 503 and "registry_corrupt" in r.json()["reason"]
+
+
+def test_truncated_manifest_is_503_not_crash(tmp_path):
+    adir = tmp_path / "artifacts"
+    ver = adir / "m" / "v"
+    ver.mkdir(parents=True)
+    (ver / "manifest.json").write_text("{trunc")
+    (adir / "registry.json").write_text(json.dumps({
+        "current": {"model_name": "M", "slug": "m", "version": "v", "source": "artifact", "requires": []},
+        "history": [],
+    }))
+    with TestClient(_app(tmp_path)) as c:
+        assert c.get("/health").status_code == 200
+        r = c.get("/ready")
+        assert r.status_code == 503 and "artifact_corrupt" in r.json()["reason"]
+
+
+def test_non_ascii_api_key_header_returns_401(tmp_path, monkeypatch):
+    monkeypatch.setenv("BTC_FORECAST_API_KEY", "secret-key")
+    with TestClient(_app(tmp_path)) as c:
+        r = c.get("/model/info", headers=[(b"x-api-key", b"s\xe9cret")])
+        assert r.status_code == 401
+
+
+def test_unhandled_errors_are_counted_and_logged(tmp_path):
+    app = _app(tmp_path)
+
+    @app.get("/boom")
+    def boom():
+        raise RuntimeError("boom")
+
+    with TestClient(app, raise_server_exceptions=False) as c:
+        assert c.get("/boom").status_code == 500
+        assert 'http_requests_total{method="GET",path="/boom",status="500"}' in c.get("/metrics").text

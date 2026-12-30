@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 
 from .. import monitor
-from ..artifacts import ArtifactCorruptedError, ArtifactStore, BackendUnavailableError
+from ..artifacts import ArtifactError, ArtifactStore, BackendUnavailableError
 from ..config import Settings
 from ..models import Naive
 from ..registry import Registry, RegistryCorruptError
@@ -90,11 +90,11 @@ class ChampionState:
         except BackendUnavailableError as exc:
             self._not_ready(f"backend_unavailable: {exc.backend}", champ)
             return
-        except ArtifactCorruptedError:
-            self._not_ready("artifact_corrupt", champ)
-            return
         except FileNotFoundError:
             self._not_ready("artifact_missing", champ)
+            return
+        except ArtifactError:
+            self._not_ready("artifact_corrupt", champ)
             return
         manifest_lookback = manifest.get("lookback")
         if manifest_lookback != self.settings.data.lookback:

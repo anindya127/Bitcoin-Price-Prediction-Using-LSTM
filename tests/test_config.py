@@ -34,3 +34,13 @@ def test_validation_rejects_bad_lookback(monkeypatch):
     monkeypatch.setenv("BTC_FORECAST_DATA__LOOKBACK", "1")
     with pytest.raises(ValidationError):
         load_settings()
+
+
+def test_params_yaml_overrides_defaults_and_env_beats_params(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("BTC_FORECAST_CONFIG", raising=False)
+    (tmp_path / "params.yaml").write_text("lookback: 20\ncost_bps: 25.0\n")
+    s = load_settings()
+    assert s.data.lookback == 20 and s.backtest.cost_bps == 25.0
+    monkeypatch.setenv("BTC_FORECAST_DATA__LOOKBACK", "30")
+    assert load_settings().data.lookback == 30

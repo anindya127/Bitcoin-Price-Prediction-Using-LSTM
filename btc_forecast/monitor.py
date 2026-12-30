@@ -44,6 +44,30 @@ def drift_level(value: float, *, warn: float = 0.10, alert: float = 0.25) -> Lit
     return "ok"
 
 
+def performance_vs_naive(actual_ret: Any, pred_ret: Any) -> dict:
+    """Out-of-sample forecast error vs the naive (zero log return) forecast, when labels are available."""
+    from . import metrics
+
+    a = np.asarray(actual_ret, dtype=float).ravel()
+    p = np.asarray(pred_ret, dtype=float).ravel()
+    if a.size != p.size:
+        raise ValueError("actual_ret and pred_ret must have the same length")
+    if a.size == 0:
+        return {"n": 0, "rmse_ret": None, "rmse_naive": None, "rmse_ratio_vs_naive": None,
+                "mae_ret": None, "dir_acc": None}
+    rmse_ret = metrics.rmse(a, p)
+    rmse_naive = metrics.rmse(a, np.zeros_like(a))
+    dir_acc = metrics.directional_accuracy(a, p)
+    return {
+        "n": int(a.size),
+        "rmse_ret": rmse_ret,
+        "rmse_naive": rmse_naive,
+        "rmse_ratio_vs_naive": (rmse_ret / rmse_naive) if rmse_naive > 0 else None,
+        "mae_ret": metrics.mae(a, p),
+        "dir_acc": None if np.isnan(dir_acc) else dir_acc,
+    }
+
+
 def reference_returns(settings: Settings) -> np.ndarray:
     """Last `reference_days` log returns of the initial training portion of the snapshot."""
     df = data.load_snapshot(settings.paths.data)

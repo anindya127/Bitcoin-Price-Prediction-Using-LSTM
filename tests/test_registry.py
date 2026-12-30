@@ -78,3 +78,16 @@ def test_corrupt_registry_raises():
     p.write_text("{not json")
     with pytest.raises(RegistryCorruptError):
         Registry(p).champion()
+
+
+@pytest.mark.parametrize("payload", [
+    '{"current": null, "history": []}',
+    '{"current": [], "history": []}',
+    '{"current": {}, "history": []}',
+    '{"current": {"slug": "a", "version": "v", "source": "artifact"}, "history": {}}',
+])
+def test_wrong_shape_registry_raises(tmp_path, payload):
+    p = tmp_path / "registry.json"
+    p.write_text(payload)
+    with pytest.raises(RegistryCorruptError):
+        Registry(p).champion()

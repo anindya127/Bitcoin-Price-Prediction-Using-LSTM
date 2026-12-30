@@ -32,9 +32,12 @@ def test_prometheus_and_grafana_assets():
     targets = [t for sc in pr["scrape_configs"] for t in sc["static_configs"][0]["targets"]]
     assert "api:8000" in targets
     ds = yaml.safe_load((D / "grafana/provisioning/datasources/prometheus.yml").read_text())
-    assert any(d.get("url") == "http://prometheus:9090" for d in ds["datasources"])
+    prom_ds = next(d for d in ds["datasources"] if d.get("url") == "http://prometheus:9090")
+    assert prom_ds.get("uid") == "prometheus"
     dash = json.loads((D / "grafana/dashboards/btc_forecast.json").read_text())
     assert dash["title"] and len(dash["panels"]) >= 4
+    for panel in dash["panels"]:
+        assert panel["datasource"]["uid"] == prom_ds["uid"]
     blob = json.dumps(dash)
     for m in ["http_requests_total", "input_drift_psi", "predictions_total", "model_champion_info"]:
         assert m in blob

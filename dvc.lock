@@ -1,0 +1,107 @@
+schema: '2.0'
+stages:
+  benchmark:
+    cmd: python -m btc_forecast run --no-lstm --out reports/benchmark --docs 
+      reports/benchmark_figures
+    deps:
+    - path: btc_forecast
+      hash: md5
+      md5: 888a0932eb5cd67c934fbcf7ae51566e.dir
+      size: 94241
+      nfiles: 21
+    - path: configs/default.yaml
+      hash: md5
+      md5: 91ad3b69d17708d02ab35409c04afa3a
+      size: 935
+    - path: data/btc_usd_daily.csv
+      hash: md5
+      md5: 4250205d9a9a7572201e74635e541dae
+      size: 261618
+    - path: params.yaml
+      hash: md5
+      md5: b9177474934991d6cbf2601d65966c7e
+      size: 174
+    params:
+      params.yaml:
+        epochs: 30
+        initial_train_frac: 0.6
+        lookback: 60
+        n_folds: 5
+        seeds: 5
+        units: 32
+    outs:
+    - path: reports/benchmark/btc.json
+      hash: md5
+      md5: 8d83fd83fefcbd60a92f225fb87a6b00
+      size: 9802
+    - path: reports/benchmark/btc.md
+      hash: md5
+      md5: bc4f91674da5d408dfd602e1c9052dd8
+      size: 1026
+  backtest:
+    cmd: python -m btc_forecast backtest --no-lstm --out reports --docs 
+      reports/figures
+    deps:
+    - path: btc_forecast
+      hash: md5
+      md5: 888a0932eb5cd67c934fbcf7ae51566e.dir
+      size: 94241
+      nfiles: 21
+    - path: configs/default.yaml
+      hash: md5
+      md5: 91ad3b69d17708d02ab35409c04afa3a
+      size: 935
+    - path: data/btc_usd_daily.csv
+      hash: md5
+      md5: 4250205d9a9a7572201e74635e541dae
+      size: 261618
+    - path: params.yaml
+      hash: md5
+      md5: b9177474934991d6cbf2601d65966c7e
+      size: 174
+    params:
+      params.yaml:
+        cost_bps: 10.0
+        long_only: false
+        lookback: 60
+        slippage_bps: 5.0
+        threshold: 0.0
+    outs:
+    - path: reports/backtest.json
+      hash: md5
+      md5: 7b78cc99ac797b43c969851045817234
+      size: 184580
+    - path: reports/figures/equity_curve.png
+      hash: md5
+      md5: abdd0a7b4483413a45c138a64b0f2465
+      size: 121841
+  monitor:
+    cmd: python -m btc_forecast monitor --out reports/monitor_latest.json
+    deps:
+    - path: btc_forecast
+      hash: md5
+      md5: 888a0932eb5cd67c934fbcf7ae51566e.dir
+      size: 94241
+      nfiles: 21
+    - path: configs/default.yaml
+      hash: md5
+      md5: 91ad3b69d17708d02ab35409c04afa3a
+      size: 935
+    - path: data/btc_usd_daily.csv
+      hash: md5
+      md5: 4250205d9a9a7572201e74635e541dae
+      size: 261618
+    - path: params.yaml
+      hash: md5
+      md5: b9177474934991d6cbf2601d65966c7e
+      size: 174
+    params:
+      params.yaml:
+        lookback: 60
+        psi_alert: 0.25
+        psi_warn: 0.1
+    outs:
+    - path: reports/monitor_latest.json
+      hash: md5
+      md5: e8c546d29c366ebdc451960015188e72
+      size: 505

@@ -123,7 +123,7 @@ The installed script is `btc-forecast`; `python -m btc_forecast ...` is equivale
 | `btc-forecast promote --rollback [VERSION]` | Roll the champion back to a previous artifact (or `builtin-naive`) |
 | `btc-forecast predict --returns "..."` / `--closes "..."` / `--csv PATH` | Next-day log-return forecast from the champion |
 | `btc-forecast backtest [--no-lstm] [--model NAME]` | Cost-aware walk-forward backtest, writes `reports/backtest.json` and `docs/equity_curve.png` |
-| `btc-forecast monitor [--csv PATH] [--out PATH]` | Input drift report (PSI + KS) between the reference window and recent returns |
+| `btc-forecast monitor [--csv PATH] [--out PATH] [--predictions PATH]` | Input drift report (PSI + KS) between the reference window and recent returns; `--predictions` (CSV `pred_ret,actual_ret`) attaches rolling error vs naive |
 | `btc-forecast serve` | Run the FastAPI service with uvicorn |
 | `btc-forecast retrain [--download]` | Training pipeline from the configured data source |
 | `btc-forecast retrain-loop --interval-hours 24` | Long-running periodic retraining loop |
@@ -204,12 +204,15 @@ dvc repro                               # re-run benchmark/backtest/monitor stag
 
 MLflow logging is optional: if `mlflow` is not installed or `tracking.enabled` is false, training logs a warning
 and continues. DVC uses the committed snapshot (`data/btc_usd_daily.csv`) so fresh clones stay fully offline.
+DVC stage outputs go to untracked `reports/` paths, and `params.yaml` overrides the matching keys from
+`configs/default.yaml` (env vars still win), so editing a param invalidates the stage and changes the result.
 
 ### Configuration
 
 `configs/default.yaml` holds all defaults; any key can be overridden by environment variables prefixed
 `BTC_FORECAST_` with `__` nesting (`BTC_FORECAST_BACKTEST__COST_BPS=15`). `BTC_FORECAST_CONFIG` points to a
-different YAML file.
+different YAML file. When the default config path is used, `params.yaml` (DVC) is merged over
+`configs/default.yaml` and env vars override both.
 
 | Section | Key defaults |
 |---|---|

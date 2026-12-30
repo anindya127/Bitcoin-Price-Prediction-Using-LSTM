@@ -57,3 +57,24 @@ def test_missing_backend_raises(tmp_path, random_walk_df):
 def test_model_requires_tensorflow_only_for_lstm():
     assert artifacts.model_requires(LSTMModel(units=4, epochs=1)) == ["tensorflow"]
     assert artifacts.model_requires(RidgeLags()) == []
+
+
+def test_truncated_manifest_raises_corrupted(tmp_path, random_walk_df):
+    store = ArtifactStore(tmp_path / "artifacts")
+    _, _, man = _save(store, random_walk_df)
+    mpath = store.path_for(man["slug"], man["version"]) / "manifest.json"
+    raw = mpath.read_text()
+    mpath.write_text(raw[: len(raw) // 2])
+    with pytest.raises(ArtifactCorruptedError):
+        store.load(man["slug"], man["version"])
+
+
+def test_incomplete_manifest_raises_corrupted(tmp_path, random_walk_df):
+    store = ArtifactStore(tmp_path / "artifacts")
+    _, _, man = _save(store, random_walk_df)
+    mpath = store.path_for(man["slug"], man["version"]) / "manifest.json"
+    meta = json.loads(mpath.read_text())
+    del meta["artifact_file"]
+    mpath.write_text(json.dumps(meta))
+    with pytest.raises(ArtifactCorruptedError):
+        store.load(man["slug"], man["version"])

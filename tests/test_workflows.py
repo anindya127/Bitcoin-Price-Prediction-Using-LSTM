@@ -10,7 +10,7 @@ def test_ci_workflow_has_required_jobs():
     assert {"lint", "test", "docker", "dvc"} <= set(ci["jobs"])
     blob = (W / "ci.yml").read_text()
     assert "ruff check" in blob and "pytest" in blob
-    assert "docker build" in blob and "dvc stage list" in blob
+    assert "docker build" in blob and "dvc stage list" in blob and "dvc repro" in blob
 
 
 def test_retrain_workflow_schedule_and_upload():

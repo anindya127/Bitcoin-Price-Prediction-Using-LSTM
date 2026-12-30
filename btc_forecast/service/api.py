@@ -37,7 +37,13 @@ def _check_api_key(request: Request) -> None:
     if not key:
         return
     header = request.headers.get("x-api-key", "")
-    if not (header and hmac.compare_digest(header, key)):
+    ok = False
+    if header:
+        try:
+            ok = hmac.compare_digest(header.encode("latin-1", "replace"), key.encode("utf-8"))
+        except (UnicodeError, TypeError):
+            ok = False
+    if not ok:
         raise HTTPException(status_code=401, detail="invalid api key")
 
 
@@ -99,9 +105,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
         request.state.request_id = request_id
         start = time.perf_counter()
-        response = await call_next(request)
-        elapsed = time.perf_counter() - start
         path = request.url.path
+        try:
+            response = await call_next(request)
+        except Exception:
+            elapsed = time.perf_counter() - start
+            metrics["http_requests_total"].labels(request.method, path, "500").inc()
+            metrics["http_request_duration_seconds"].labels(request.method, path).observe(elapsed)
+            log.exception("http_request_failed", extra={"request_id": request_id, "method": request.method,
+                                                        "path": path, "duration_ms": round(elapsed * 1000.0, 2)})
+            raise
+        elapsed = time.perf_counter() - start
         metrics["http_requests_total"].labels(request.method, path, str(response.status_code)).inc()
         metrics["http_request_duration_seconds"].labels(request.method, path).observe(elapsed)
         response.headers["X-Request-ID"] = request_id

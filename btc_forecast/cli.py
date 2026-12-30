@@ -160,7 +160,7 @@ def _cmd_backtest(a) -> int:
     (out_dir / "backtest.json").write_text(json.dumps(out, indent=2, default=float))
     curves = {name: entry["equity_curve"] for name, entry in out["models"].items()}
     curves["Buy and hold"] = out["buy_and_hold"]["equity_curve"]
-    docs_dir = Path(s.paths.docs_dir)
+    docs_dir = Path(a.docs or s.paths.docs_dir)
     docs_dir.mkdir(parents=True, exist_ok=True)
     plots.plot_equity(curves, str(docs_dir / "equity_curve.png"))
     summary = {
@@ -182,9 +182,22 @@ def _cmd_monitor(a) -> int:
     n_train = int(len(r) * s.training.initial_train_frac)
     reference = r[:n_train][-s.monitoring.reference_days:]
     current = r[-s.monitoring.current_days:]
+    performance = None
+    if a.predictions:
+        import pandas as pd
+
+        try:
+            preds = pd.read_csv(a.predictions)
+            preds = preds.tail(s.monitoring.current_days)
+            performance = monitor.performance_vs_naive(preds["actual_ret"].to_numpy(dtype=float),
+                                                      preds["pred_ret"].to_numpy(dtype=float))
+        except (KeyError, ValueError, OSError) as exc:
+            print(f"error: predictions file must be a CSV with pred_ret,actual_ret columns: {exc}")
+            return 1
     rep = monitor.build_drift_report(
         reference,
         current,
+        performance=performance,
         psi_bins=s.monitoring.psi_bins,
         psi_warn=s.monitoring.psi_warn,
         psi_alert=s.monitoring.psi_alert,
@@ -282,12 +295,15 @@ def build_parser() -> argparse.ArgumentParser:
     bt.add_argument("--no-lstm", action="store_true")
     bt.add_argument("--model", action="append", default=None, help="model name filter (repeatable)")
     bt.add_argument("--out", default=None)
+    bt.add_argument("--docs", default=None, help="directory for the equity curve figure")
     bt.set_defaults(func=_cmd_backtest)
 
     mon = sub.add_parser("monitor", help="compute input drift report (PSI/KS)")
     mon.add_argument("--config", default=None)
     mon.add_argument("--csv", default=None)
     mon.add_argument("--out", default=None)
+    mon.add_argument("--predictions", default=None,
+                     help="optional CSV with pred_ret,actual_ret columns to attach rolling performance vs naive")
     mon.set_defaults(func=_cmd_monitor)
 
     serve = sub.add_parser("serve", help="run the FastAPI inference service")
