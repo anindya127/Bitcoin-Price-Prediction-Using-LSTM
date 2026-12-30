@@ -4,8 +4,8 @@ import pathlib
 import tempfile
 
 import pytest
-from btc_forecast.registry import (DEFAULT_CHAMPION, GateDecision, Registry, RegistryCorruptError,
-                                   evaluate_gate)
+
+from btc_forecast.registry import DEFAULT_CHAMPION, Registry, RegistryCorruptError, evaluate_gate
 
 
 def _pooled(ratio=0.999, stat=0.25, p=0.806, rmse=1438.0):

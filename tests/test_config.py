@@ -1,5 +1,6 @@
 import pytest
 from pydantic import ValidationError
+
 from btc_forecast.config import load_settings
 
 

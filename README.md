@@ -157,6 +157,19 @@ If `BTC_FORECAST_API_KEY` is set, every endpoint except `/health` and `/metrics`
 - `artifacts/registry.json` stores the champion pointer and every gate decision. Writes are atomic.
 - The API polls the registry file and hot-swaps the champion without a restart.
 
+Backtest on the committed snapshot (walk-forward out-of-sample days, 10 bps cost + 5 bps slippage):
+
+| Strategy | Total return | Sharpe | Max drawdown | Trades |
+|---|---|---|---|---|
+| Naive (flat) | 0.0% | 0.00 | 0.0% | 0 |
+| Ridge (lagged returns) | -68.9% | -0.17 | -89.9% | 685 |
+| Moving average (5d) | -94.2% | -0.86 | -96.7% | 328 |
+| Buy and hold | +186.3% | 0.74 | -76.6% | 1 |
+
+Directional accuracy near 50% plus turnover costs makes every forecast-driven strategy lose to buy-and-hold —
+the expected consequence of the benchmark's "no edge" finding.
+![Cost-aware equity curves](docs/equity_curve.png)
+
 ### Monitoring and observability
 
 - `POST /predict` appends one JSONL audit record (request id, model id/version, input length, input sha256,

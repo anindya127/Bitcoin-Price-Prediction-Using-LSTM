@@ -201,6 +201,7 @@ def _cmd_monitor(a) -> int:
 
 def _cmd_serve(a) -> int:
     import uvicorn
+
     from .config import load_settings
     from .service.api import create_app
 

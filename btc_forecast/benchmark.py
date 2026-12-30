@@ -90,7 +90,9 @@ def aggregate(result: dict) -> list[dict]:
 def to_markdown(result: dict) -> str:
     rows = aggregate(result)
     c = result["config"]
-    f = lambda t, d=0: "n/a (never predicts a side)" if np.isnan(t[0]) else f"{t[0]:,.{d}f} ± {t[1]:,.{d}f}"
+
+    def f(t, d=0):
+        return "n/a (never predicts a side)" if np.isnan(t[0]) else f"{t[0]:,.{d}f} ± {t[1]:,.{d}f}"
     lines = [f"Pooled over {len(result['folds'])} walk-forward test folds "
              f"({result['folds'][0]['test_start']} to {result['folds'][-1]['test_end']}, {rows[0]['n']} days). "
              f"Mean ± std over {c['seeds']} seeds for the LSTM; the other models are deterministic (std 0).", "",

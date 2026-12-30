@@ -1,5 +1,7 @@
 import json
+
 from fastapi.testclient import TestClient
+
 from btc_forecast.config import load_settings
 from btc_forecast.service.api import create_app
 

@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import yaml
 
 W = Path(__file__).resolve().parent.parent / ".github" / "workflows"

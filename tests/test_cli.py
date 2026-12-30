@@ -1,6 +1,8 @@
 import json
-import yaml
+
 import pytest
+import yaml
+
 from btc_forecast import cli
 
 

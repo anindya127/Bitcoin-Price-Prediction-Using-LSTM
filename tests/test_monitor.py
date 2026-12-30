@@ -1,6 +1,8 @@
 import json
 import math
+
 import numpy as np
+
 from btc_forecast import monitor
 
 

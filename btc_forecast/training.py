@@ -10,10 +10,10 @@ from pathlib import Path
 import pandas as pd
 
 from . import benchmark, data, tracking
-from .artifacts import ArtifactStore, data_fingerprint, slugify
+from .artifacts import ArtifactStore, data_fingerprint
 from .config import Settings
 from .models import Drift, LSTMModel, Model, MovingAverage, Naive, RidgeLags
-from .registry import GateDecision, Registry, evaluate_gate
+from .registry import Registry, evaluate_gate
 
 
 def model_for(name: str, settings: Settings) -> Model:

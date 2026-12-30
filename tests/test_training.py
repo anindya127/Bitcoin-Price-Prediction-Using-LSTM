@@ -1,5 +1,7 @@
 import json
+
 import pytest
+
 from btc_forecast.config import load_settings
 from btc_forecast.training import model_for, train_pipeline
 

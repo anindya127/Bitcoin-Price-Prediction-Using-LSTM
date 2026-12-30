@@ -65,7 +65,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     prom = CollectorRegistry()
     metrics = {
-        "http_requests_total": Counter("http_requests_total", "HTTP requests", ["method", "path", "status"], registry=prom),
+        "http_requests_total": Counter("http_requests_total", "HTTP requests", ["method", "path", "status"],
+                                       registry=prom),
         "http_request_duration_seconds": Histogram("http_request_duration_seconds", "HTTP latency",
                                                    ["method", "path"], registry=prom),
         "predictions_total": Counter("predictions_total", "Predictions served", ["model", "direction"], registry=prom),

@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+
 from btc_forecast.logging_utils import JsonFormatter, configure_logging, get_logger
 
 

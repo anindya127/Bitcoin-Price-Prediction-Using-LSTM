@@ -1,10 +1,11 @@
 import json
 from datetime import datetime, timezone
+
 import numpy as np
 import pytest
+
 from btc_forecast import artifacts
-from btc_forecast.artifacts import (ArtifactCorruptedError, ArtifactStore, BackendUnavailableError,
-                                    data_fingerprint)
+from btc_forecast.artifacts import ArtifactCorruptedError, ArtifactStore, BackendUnavailableError, data_fingerprint
 from btc_forecast.data import build_dataset
 from btc_forecast.models import LSTMModel, RidgeLags
 
