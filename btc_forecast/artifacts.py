@@ -144,6 +144,10 @@ class ArtifactStore:
             "git_sha": git_sha(),
             "libraries": {"python": platform.python_version(), "numpy": np.__version__},
         }
+        if "tensorflow" in requires:
+            scaler = getattr(model, "scaler_", None)
+            if scaler is not None:
+                core["scaler"] = {"mean": float(scaler.mean_), "std": float(scaler.std_)}
         model_bytes = (adir / artifact_file).read_bytes()
         manifest = {**core, "artifact_sha256": _artifact_hash(model_bytes, core)}
         _write_json_atomic(adir / "manifest.json", manifest)
