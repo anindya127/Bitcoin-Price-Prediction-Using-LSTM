@@ -1,13 +1,17 @@
-# Bitcoin Next-Day Forecasting: LSTM vs. Naive Baselines
+# Bitcoin Next-Day Forecasting: LSTM vs. Naive Baselines — with an MLOps Platform
 
 [![CI](https://github.com/anindya127/Bitcoin-Price-Prediction-Using-LSTM/actions/workflows/ci.yml/badge.svg)](https://github.com/anindya127/Bitcoin-Price-Prediction-Using-LSTM/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-A small, reproducible benchmark that asks whether a Keras **LSTM** can forecast the next-day BTC-USD price
-better than trivial baselines. It uses **walk-forward (expanding-window) evaluation** on daily data, predicts
-**log returns** rather than price levels, and judges every model against the **naive "tomorrow = today"
-forecast**. Everything runs offline from a committed price snapshot (2015-01-01 to 2024-11-29, 3,621 daily rows).
+A reproducible benchmark that asks whether a Keras **LSTM** can forecast the next-day BTC-USD price better than
+trivial baselines — and an **industrial MLOps platform** built around the resulting model: config-driven
+training with experiment tracking, versioned artifacts and a statistical promotion gate, a FastAPI inference
+service, drift monitoring on Prometheus/Grafana, cost-aware backtesting and scheduled retraining.
+
+The benchmark uses **walk-forward (expanding-window) evaluation** on daily data, predicts **log returns** rather
+than price levels, and judges every model against the **naive "tomorrow = today" forecast**. Everything runs
+offline from a committed price snapshot (2015-01-01 to 2024-11-29, 3,621 daily rows).
 
 ## Results
 
@@ -72,32 +76,166 @@ Per-fold test windows:
 - **Ridge**: ridge regression (alpha 1.0) on the 60 lagged returns.
 - **LSTM**: one LSTM layer (32 units), dropout 0.1, dense output, Adam (1e-3), batch 64, at most 30 epochs, early stopping (patience 5).
 
-## Quick start
+## MLOps platform
+
+The research code stays intact; the platform adds the operational lifecycle around it. The benchmark's
+conclusion is preserved as a hard rule of the platform: **the naive model is the built-in champion** and the
+**promotion gate** only replaces it when a candidate statistically beats naive out-of-sample (pooled RMSE
+ratio <= 0.98 AND Diebold-Mariano p < 0.05 with a negative statistic). With the committed snapshot the gate
+rejects the LSTM and Ridge with an explicit reason, so the service reports `served_by: naive-fallback` instead
+of pretending there is an edge.
+
+| Capability | Where |
+|---|---|
+| Config (YAML + `BTC_FORECAST_*` env) | `configs/default.yaml`, `btc_forecast/config.py` |
+| Versioned artifacts + manifest hash | `btc_forecast/artifacts.py`, `artifacts/<slug>/<version>/` (gitignored) |
+| Champion registry + promotion gate + rollback | `btc_forecast/registry.py` |
+| Experiment tracking (MLflow, SQLite backend) | `btc_forecast/tracking.py` |
+| Reproducible pipeline (DVC) | `dvc.yaml`, `params.yaml` |
+| Cost-aware walk-forward backtest | `btc_forecast/backtest.py` |
+| Input drift monitoring (PSI/KS) | `btc_forecast/monitor.py` |
+| FastAPI inference service + Prometheus metrics | `btc_forecast/service/` |
+| Periodic retraining | `btc_forecast/scheduler.py`, `.github/workflows/retrain.yml` |
+| Docker / Compose / Prometheus / Grafana | `deploy/` |
+| Architecture and runbook | [docs/architecture.md](docs/architecture.md), [docs/OPERATIONS.md](docs/OPERATIONS.md) |
+
+### Quick start
 
 ```bash
 git clone https://github.com/anindya127/Bitcoin-Price-Prediction-Using-LSTM.git
 cd Bitcoin-Price-Prediction-Using-LSTM
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev,tf]"
+pip install -e ".[dev,service]"          # add ,mlops for MLflow + DVC, ,tf for the LSTM
 pytest -q
-python -m btc_forecast run                 # full benchmark, writes results/ and docs/
-python -m btc_forecast run --no-lstm       # baselines only, no TensorFlow needed
-python -m btc_forecast run --download      # optional: fresh data via yfinance (pip install -e ".[download]")
+python -m btc_forecast run               # original benchmark, writes results/ and docs/
+python -m btc_forecast run --no-lstm     # baselines only, no TensorFlow needed
 ```
 
-The full run (5 seeds, 5 folds, LSTM) took 489 s on a 4-core CPU without a GPU.
+### CLI
+
+The installed script is `btc-forecast`; `python -m btc_forecast ...` is equivalent.
+
+| Command | What it does |
+|---|---|
+| `btc-forecast run [--no-lstm] [--download]` | Original benchmark (unchanged flags). Writes `results/btc.json`, `results/btc.md`, figures |
+| `btc-forecast train [--no-lstm] [--no-track]` | Walk-forward evaluation -> gate -> full-history refit artifact -> registry -> MLflow |
+| `btc-forecast promote --list` | Show current champion and full gate decision history |
+| `btc-forecast promote --rollback [VERSION]` | Roll the champion back to a previous artifact (or `builtin-naive`) |
+| `btc-forecast predict --returns "..."` / `--closes "..."` / `--csv PATH` | Next-day log-return forecast from the champion |
+| `btc-forecast backtest [--no-lstm] [--model NAME]` | Cost-aware walk-forward backtest, writes `reports/backtest.json` and `docs/equity_curve.png` |
+| `btc-forecast monitor [--csv PATH] [--out PATH]` | Input drift report (PSI + KS) between the reference window and recent returns |
+| `btc-forecast serve` | Run the FastAPI service with uvicorn |
+| `btc-forecast retrain [--download]` | Training pipeline from the configured data source |
+| `btc-forecast retrain-loop --interval-hours 24` | Long-running periodic retraining loop |
+
+### Inference API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Liveness (open, no auth) |
+| `GET /ready` | 200 when the champion is loadable, else 503 with a reason (`backend_unavailable: tensorflow`, `lookback_mismatch`, `artifact_missing`, `artifact_corrupt`, `registry_corrupt`) |
+| `GET /model/info` | Champion identity, version, metrics, requirements, gate decision |
+| `POST /predict` | Body `{"returns": [...]}` (>= lookback floats) or `{"closes": [...]}` (>= lookback+1 positive floats). Returns predicted log return, implied next price, direction, model id/version, `served_by` |
+| `GET /monitor/report` | Latest PSI/KS drift report over the rolling input buffer (409 until `monitoring.min_samples` observed) |
+| `GET /metrics` | Prometheus exposition (open, internal scrape) |
+
+```bash
+curl -s localhost:8000/model/info
+curl -s -X POST localhost:8000/predict -H 'Content-Type: application/json' \
+  -d '{"returns": [0.001, -0.002, ... 60 values ...]}'
+```
+
+If `BTC_FORECAST_API_KEY` is set, every endpoint except `/health` and `/metrics` requires the `X-API-Key` header.
+
+### Promotion gate, artifacts and rollback
+
+- `train` evaluates candidates on the walk-forward split (gate metrics), then refits the same model config on the
+  full history for serving. The manifest separates `evaluation` (walk-forward OOF) from `training` (full refit).
+- Artifacts live in `artifacts/<slug>/<version>/` with `model.joblib` (or `model.keras` + stored scaler for LSTM)
+  and `manifest.json` containing a data fingerprint, git sha, config snapshot, library versions and an integrity
+  hash (`artifact_sha256`); loading verifies the hash.
+- `artifacts/registry.json` stores the champion pointer and every gate decision. Writes are atomic.
+- The API polls the registry file and hot-swaps the champion without a restart.
+
+### Monitoring and observability
+
+- `POST /predict` appends one JSONL audit record (request id, model id/version, input length, input sha256,
+  prediction, direction) to `logs/predictions.jsonl` (raw inputs only when `audit.log_inputs: true`).
+- `/monitor/report` and `btc-forecast monitor` return PSI (10 quantile bins) and a KS test of recent 1-day log
+  returns against the reference window; levels: ok < 0.10, warn < 0.25, alert >= 0.25.
+- Prometheus metrics: `http_requests_total`, `http_request_duration_seconds`, `predictions_total`,
+  `predicted_log_return`, `input_drift_psi`, `drift_alert`, `model_champion_info`.
+- Grafana dashboard `BTC Forecast MLOps` is provisioned automatically in Compose.
+
+### Docker Compose stack
+
+```bash
+cd deploy
+cp .env.example .env      # set GRAFANA_ADMIN_PASSWORD (and optionally BTC_FORECAST_API_KEY)
+docker compose up --build api prometheus grafana
+# API: http://localhost:8000  Prometheus: http://localhost:9090  Grafana: http://localhost:3000
+docker compose --profile ops up -d scheduler    # periodic retraining every 24h
+```
+
+The `api` image is slim (core + service). If an LSTM model is ever promoted, rebuild with
+`WITH_TF=1` (`docker build -f deploy/Dockerfile --target api --build-arg WITH_TF=1 .`); the manifest records
+`requires: ["tensorflow"]` so `/ready` explains what is missing instead of failing silently.
+
+### Experiment tracking (MLflow) and DVC
+
+```bash
+btc-forecast train                      # logs runs/metrics/artifacts to sqlite:///mlflow.db + mlruns/
+mlflow ui --backend-store-uri sqlite:///mlflow.db
+dvc repro                               # re-run benchmark/backtest/monitor stages (btc-forecast CLI)
+```
+
+MLflow logging is optional: if `mlflow` is not installed or `tracking.enabled` is false, training logs a warning
+and continues. DVC uses the committed snapshot (`data/btc_usd_daily.csv`) so fresh clones stay fully offline.
+
+### Configuration
+
+`configs/default.yaml` holds all defaults; any key can be overridden by environment variables prefixed
+`BTC_FORECAST_` with `__` nesting (`BTC_FORECAST_BACKTEST__COST_BPS=15`). `BTC_FORECAST_CONFIG` points to a
+different YAML file.
+
+| Section | Key defaults |
+|---|---|
+| `data` | `source: snapshot`, `lookback: 60`, `download_start: "2015-01-01"` |
+| `training` | `seeds: 5`, `epochs: 30`, `units: 32`, `batch_size: 64`, `patience: 5`, `n_folds: 5`, `initial_train_frac: 0.6`, `val_frac: 0.1`, `use_lstm: true`, `candidate_models: ["ridge", "lstm"]` |
+| `backtest` | `cost_bps: 10`, `slippage_bps: 5`, `threshold: 0.0`, `long_only: false` |
+| `monitoring` | `reference_days: 252`, `current_days: 252`, `min_samples: 30`, `psi_bins: 10`, `psi_warn: 0.10`, `psi_alert: 0.25` |
+| `service` | `host: "0.0.0.0"`, `port: 8000`, `reload_seconds: 5` |
+| `audit` | `log_inputs: false`, `path: "logs/predictions.jsonl"` |
+| `tracking` | `enabled: true`, `tracking_uri: "sqlite:///mlflow.db"`, `experiment: "btc-forecast"` |
+| `registry` | `max_rmse_ratio: 0.98`, `dm_alpha: 0.05` |
+| `logging` | `level: "INFO"`, `json_logs: true` |
+| `paths` | `data`, `results_dir`, `reports_dir`, `docs_dir`, `artifacts_dir`, `logs_dir` |
 
 ## Project layout
 
 ```
-btc_forecast/   data.py (returns, windows, walk-forward folds), models.py, metrics.py,
-                benchmark.py, plots.py, cli.py
+btc_forecast/   data.py, models.py, metrics.py, benchmark.py, plots.py (research core)
+                config.py, logging_utils.py, artifacts.py, registry.py, tracking.py
+                backtest.py, monitor.py, training.py, scheduler.py, cli.py
+                service/ (schemas.py, state.py, api.py)
+configs/        default.yaml
+deploy/         Dockerfile, docker-compose.yml, prometheus/, grafana/, .env.example
 data/           btc_usd_daily.csv (committed snapshot)
-results/        btc.json (all per-seed, per-fold numbers), btc.md
-docs/           figures
+results/        btc.json, btc.md (benchmark outputs)
+docs/           figures, architecture.md, OPERATIONS.md
 tests/          pytest suite on synthetic random walks and AR(1) data (no internet needed)
+dvc.yaml        DVC stages: benchmark, backtest, monitor
+params.yaml     DVC params
 legacy/         original notebook, kept for reference
 ```
+
+## Testing and CI
+
+`pytest -q` runs the offline test suite (no internet, no Docker): research core, config, logging, artifacts,
+registry/gate, tracking (skipped without MLflow), backtest, monitor, training pipeline, service, CLI, deployment
+assets, DVC config and workflows. `ruff check .` enforces lint. CI runs lint, tests on Python 3.11/3.12
+(TensorFlow on 3.12), a CLI smoke test on the committed snapshot, a Docker build + container endpoint smoke test,
+and `dvc stage list`. A weekly `Scheduled Retrain` workflow runs the training pipeline and uploads reports.
 
 ## Limitations
 
@@ -105,9 +243,14 @@ legacy/         original notebook, kept for reference
 - **Only past returns as inputs.** No volume, on-chain, macro or sentiment features were tried.
 - **Small, untuned LSTM** (32 units, no hyperparameter search), chosen to keep CPU runtime low. A bigger or tuned
   model might differ, though with ~0 predictable signal in daily returns there is little to find.
-- **Transaction costs, slippage and position sizing are ignored.** Directional accuracy near 50% means there is
-  no tradable edge even before costs.
+- **No live trading, order execution or custody integration.** The backtest is research-only; directional
+  accuracy near 50% means there is no tradable edge even before the configured costs.
 - **Multi-day forecasting is not evaluated.** Recursive multi-step forecasts compound error and are not reported.
+- **Single static API key** (no OAuth/multi-tenancy); `/metrics` is unauthenticated for internal scraping.
+- **MLflow and DVC use local file backends** (SQLite + local `mlruns/`, committed data snapshot); there is no
+  shared remote configured.
+- **Container assets are validated by CI** (build, endpoint smoke, compose config) rather than a local Docker
+  daemon in this development environment; Grafana/Prometheus dashboards are validated as static JSON/YAML.
 - Test folds are ~284 days each, so per-fold differences of ±1% in RMSE are within noise.
 
 ## License

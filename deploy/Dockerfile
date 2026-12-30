@@ -34,7 +34,7 @@ CMD uvicorn btc_forecast.service.api:app --host 0.0.0.0 --port 8000
 FROM api AS ops
 ARG WITH_TF=0
 USER root
-RUN /opt/venv/bin/pip install --no-cache-dir ".[mlops]" \
+RUN /opt/venv/bin/pip install --no-cache-dir ".[mlops]" ".[download]" \
     && if [ "$WITH_TF" = "1" ]; then /opt/venv/bin/pip install --no-cache-dir ".[tf]"; fi \
     && chown -R appuser:appuser /opt/venv
 USER appuser
