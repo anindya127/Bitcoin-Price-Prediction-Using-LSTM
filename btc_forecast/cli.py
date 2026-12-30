@@ -28,6 +28,7 @@ def main(argv=None) -> int:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     plot = res.pop("_plot")
+    res.pop("_oof", None)
     (out / "btc.json").write_text(json.dumps(res, indent=2, default=float))
     md = benchmark.to_markdown(res)
     (out / "btc.md").write_text(md)

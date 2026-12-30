@@ -48,3 +48,23 @@ def plot_ratio_bars(rows: list[dict], path: str) -> None:
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)
+
+
+def plot_equity(curves: dict[str, list[float]], path: str) -> None:
+    """Equity curves (start value 1.0) for the backtested strategies."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    for name, curve in curves.items():
+        ax.plot(curve, lw=1.2, label=name)
+    ax.axhline(1.0, color="grey", ls="--", lw=0.8)
+    ax.set_xlabel("Walk-forward test day (out-of-sample)")
+    ax.set_ylabel("Equity (start = 1.0)")
+    ax.set_title("Cost-aware strategy equity curves vs buy-and-hold")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
