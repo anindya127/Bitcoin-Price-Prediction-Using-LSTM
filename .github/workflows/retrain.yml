@@ -1,0 +1,44 @@
+name: Scheduled Retrain
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      download:
+        description: "Fetch fresh data with yfinance instead of the committed snapshot"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev,service,mlops,download]"
+      - name: Retrain candidates (baselines only to bound runtime)
+        env:
+          DOWNLOAD: ${{ github.event_name == 'schedule' && 'true' || inputs.download }}
+        run: |
+          if [ "$DOWNLOAD" = "true" ]; then
+            python -m btc_forecast retrain --download --no-lstm --no-track
+          else
+            python -m btc_forecast retrain --no-lstm --no-track
+          fi
+      - name: Upload reports and artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: retrain-output
+          path: |
+            reports/
+            artifacts/
+          if-no-files-found: ignore

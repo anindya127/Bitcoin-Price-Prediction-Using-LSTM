@@ -3,8 +3,6 @@ import pytest
 
 from btc_forecast import data
 
-from conftest import make_df
-
 
 def test_log_returns_values():
     r = data.log_returns(np.array([100.0, 110.0, 99.0]))

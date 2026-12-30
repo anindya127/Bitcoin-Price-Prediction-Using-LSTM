@@ -31,6 +31,14 @@ def test_cli_end_to_end(tmp_path, random_walk_df):
     assert (tmp_path / "d" / "last_fold.png").exists() and (tmp_path / "d" / "rmse_ratio.png").exists()
 
 
+def test_benchmark_exposes_oof_predictions(random_walk_df):
+    res = benchmark.run_benchmark(random_walk_df, use_lstm=False, lookback=20, n_folds=3)
+    oof = res["_oof"]
+    n = sum(f["n_test"] for f in res["folds"])
+    assert len(oof["actual_ret"]) == n
+    assert all(len(v[0]) == n for v in oof["preds"].values())
+
+
 def test_deterministic_models_have_zero_std(random_walk_df):
     rows = benchmark.aggregate(benchmark.run_benchmark(random_walk_df, use_lstm=False, lookback=20, n_folds=3))
     assert all(r["rmse_usd"][1] == 0 for r in rows)

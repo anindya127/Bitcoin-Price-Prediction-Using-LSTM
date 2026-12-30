@@ -63,6 +63,8 @@ def run_benchmark(df, seeds=5, epochs=30, units=32, use_lstm=True, lookback=60, 
                   for k, f in enumerate(folds)],
         "runs": runs,
         "runtime_s": time.time() - t0,
+        "_oof": {"dates": ds.dates[all_idx], "actual_ret": ds.y[all_idx],
+                 "preds": {m: {s: np.concatenate(f) for s, f in v.items()} for m, v in preds.items()}},
         "_plot": {"dates": ds.dates[folds[-1].test_idx], "actual": ds.actual_close[folds[-1].test_idx],
                   "prev": ds.prev_close[folds[-1].test_idx],
                   "preds": {m: v[min(v)][-1] for m, v in preds.items()}},
@@ -88,7 +90,9 @@ def aggregate(result: dict) -> list[dict]:
 def to_markdown(result: dict) -> str:
     rows = aggregate(result)
     c = result["config"]
-    f = lambda t, d=0: "n/a (never predicts a side)" if np.isnan(t[0]) else f"{t[0]:,.{d}f} ± {t[1]:,.{d}f}"
+
+    def f(t, d=0):
+        return "n/a (never predicts a side)" if np.isnan(t[0]) else f"{t[0]:,.{d}f} ± {t[1]:,.{d}f}"
     lines = [f"Pooled over {len(result['folds'])} walk-forward test folds "
              f"({result['folds'][0]['test_start']} to {result['folds'][-1]['test_end']}, {rows[0]['n']} days). "
              f"Mean ± std over {c['seeds']} seeds for the LSTM; the other models are deterministic (std 0).", "",

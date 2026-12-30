@@ -1,0 +1,12 @@
+seeds: 5
+epochs: 30
+units: 32
+lookback: 60
+n_folds: 5
+initial_train_frac: 0.6
+cost_bps: 10.0
+slippage_bps: 5.0
+threshold: 0.0
+long_only: false
+psi_warn: 0.10
+psi_alert: 0.25

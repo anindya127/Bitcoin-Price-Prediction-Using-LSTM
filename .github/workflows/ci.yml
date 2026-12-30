@@ -2,25 +2,87 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, main]
   pull_request:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev,service]"
+      - name: Ruff
+        run: ruff check .
+
   test:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        include:
+          - python-version: "3.11"
+            extras: ".[dev,service,mlops]"
+          - python-version: "3.12"
+            extras: ".[dev,service,mlops,tf]"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      - name: Install (with TensorFlow)
-        run: pip install -e ".[dev,tf]"
+      - name: Install
+        run: pip install -e "${{ matrix.extras }}"
       - name: Run tests
         run: pytest -q
       - name: Smoke-run the CLI on the committed snapshot (no LSTM)
-        run: python -m btc_forecast run --no-lstm --out /tmp/results --docs /tmp/docs
+        run: |
+          python -m btc_forecast run --no-lstm --out /tmp/results --docs /tmp/docs
+          python -m btc_forecast train --no-lstm --no-track
+          python -m btc_forecast promote --list
+          python -m btc_forecast backtest --no-lstm --out /tmp/reports
+          python -m btc_forecast monitor --out /tmp/reports/monitor.json
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build api image
+        run: docker build -f deploy/Dockerfile --target api -t btc-forecast:test .
+      - name: Run container and smoke-test endpoints
+        run: |
+          docker run -d --name api -p 8000:8000 btc-forecast:test
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/ready
+          python -c "import json; print(json.dumps({'returns': [0.001] * 60}))" > /tmp/payload.json
+          curl -fsS -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" -d @/tmp/payload.json
+      - name: Validate compose file
+        env:
+          GRAFANA_ADMIN_PASSWORD: ci-only-password
+        run: docker compose -f deploy/docker-compose.yml config > /dev/null
+      - name: Stop container
+        if: always()
+        run: docker rm -f api
+
+  dvc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev,service,mlops]"
+      - name: Validate DVC pipeline
+        run: |
+          if [ ! -d .dvc ]; then dvc init --no-scm; fi
+          dvc stage list
+          dvc repro

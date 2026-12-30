@@ -7,3 +7,13 @@ venv/
 build/
 dist/
 .ipynb_checkpoints/
+
+# runtime output (never commit binaries or logs)
+artifacts/
+reports/
+logs/
+mlruns/
+mlflow.db
+.ruff_cache/
+.env
+deploy/.env
